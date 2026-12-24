@@ -11,7 +11,7 @@ repository = "https://github.com/blackcubeio/axum-cms"
 readme = "README.md"
 keywords = ["axum", "cms", "blackcube", "ssr", "routing"]
 categories = ["web-programming::http-server"]
-include = ["src/**/*", "docs/**/*", "llm-doc/**/*", "README.md", "CHANGELOG.md", "LICENSE.md"]
+include = ["src/**", "tests/*.rs", "tests/support/**", "docs/**", "llm-doc/**", "README.md", "CHANGELOG.md", "LICENSE.md"]
 
 [dependencies]
 axum = "0.8"
@@ -40,7 +40,7 @@ blackcube-hazeltree = "1.0"
 blackcube-php-compat = "1.0"
 dotenvy = "0.15"
 serde = "1"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync"] }
 
 [lints.clippy]
 # Signature Blackcube : comparaison explicite (`x == false`), jamais `!x`.

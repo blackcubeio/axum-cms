@@ -24,3 +24,18 @@ pub use locale::LOCALE_COOKIE_NAME;
 pub use options::{CmsOptions, JsonLdTransformer};
 pub use settings::{CmsSettings, CmsSettingsError};
 pub use types::type_name;
+
+/// The examples of the README and of the documentation, compiled by the tests.
+#[cfg(doctest)]
+mod documentation {
+    #[doc = include_str!("../README.md")]
+    struct Readme;
+    #[doc = include_str!("../docs/index.md")]
+    struct Index;
+    #[doc = include_str!("../docs/installation.md")]
+    struct Installation;
+    #[doc = include_str!("../docs/handlers.md")]
+    struct Handlers;
+    #[doc = include_str!("../docs/request.md")]
+    struct Request;
+}
