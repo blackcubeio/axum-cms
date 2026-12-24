@@ -1,8 +1,8 @@
 # Documentation — axum-cms
 
 The Blackcube CMS in an axum application, by one mount: a request routed to the handler of its page, the special
-routes and the redirects, the error pages, the language and the CSRF token of the visitor, the settings read from the
-environment. The application holds its own code only: its handlers, its templates.
+routes and the redirects, the error pages, the cache of the derived images, the language and the CSRF token of the visitor, the
+settings read from the environment. The application holds its own code only: its handlers, its templates.
 
 ## What this crate gives you
 
@@ -59,4 +59,3 @@ environment. The application holds its own code only: its handlers, its template
 - The types are written when the application calls `Cms::register_types()`; NestJS writes them by itself at start,
   the PHP writes none.
 - The language and the CSRF token are kept in cookies, as in NestJS; the PHP keeps them in its session.
-- The files of the contents and the cache of the derived images are not ported yet.

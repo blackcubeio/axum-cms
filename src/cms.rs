@@ -1,3 +1,4 @@
+use std::convert::Infallible;
 use std::sync::Arc;
 
 use axum::Router;
@@ -14,6 +15,7 @@ use blackcube_ssr::{Handlers, Route, SpecialRoute, SsrRouting, XeoInjection};
 use serde_json::Value;
 use tower::ServiceExt;
 use tower_http::catch_panic::CatchPanicLayer;
+use tower_http::services::ServeDir;
 
 use crate::context::{CmsContext, CmsLocale};
 use crate::cookies::visit_cookie;
@@ -23,6 +25,7 @@ use crate::handlers::{CmsElements, CmsHandlers, CmsRegistry, panic_response};
 use crate::locale::{LOCALE_COOKIE_NAME, is_supported, requested_locale};
 use crate::options::CmsOptions;
 use crate::request_uri::request_uri;
+use crate::settings::{CmsSettings, CmsSettingsError};
 
 /// The body of a request is read up to this size to find the CSRF token of a form: the default limit of axum.
 const BODY_LIMIT: usize = 2 * 1024 * 1024;
@@ -71,7 +74,7 @@ impl Cms {
             default_error,
         } = handlers.into_registry();
         let routing = SsrRouting::new()
-            .with_excluded_prefixes(options.excluded_prefixes.clone())
+            .with_excluded_prefixes(options.left_prefixes())
             .with_special_paths(options.special_paths.clone());
 
         Cms {
@@ -86,6 +89,22 @@ impl Cms {
         }
     }
 
+    /// The CMS on the settings of the application: the connection of dcore, its two filesystems (`@blfs`, `@bltmp`)
+    /// and its cache of files are built from them, and the folder of the derived files is served under its URL.
+    ///
+    /// * `settings` — what is not given is read from the environment
+    /// * `options` — what the application tells the CMS about its pages; its `cache_folder` is the one of the settings
+    /// * `handlers` — the handlers of the application, with its state (`CmsHandlers::with_state()`)
+    pub async fn from_settings(
+        settings: &CmsSettings,
+        options: CmsOptions,
+        handlers: CmsHandlers<()>,
+    ) -> Result<Cms, CmsSettingsError> {
+        let dcore = settings.dcore().await?;
+
+        Ok(Cms::new(dcore, settings.options(options), handlers))
+    }
+
     pub fn dcore(&self) -> &Dcore {
         &self.content.dcore
     }
@@ -93,7 +112,24 @@ impl Cms {
     /// Mounts the CMS on the router of the application: every request goes through it, an address nothing answers
     /// is a 404 and a route that panics a 500, both answered as any error. The routes of the application are the
     /// ones of `router`.
+    ///
+    /// With a `cache_folder`, the derived files are served under its URL; one that is not there is a 404 as any other.
     pub fn mount(&self, router: Router) -> Router {
+        let router = match self.content.options.cache_route() {
+            Some((route, folder)) => {
+                let missing = tower::service_fn(|_request: Request| async {
+                    Ok::<_, Infallible>(not_found().await.into_response())
+                });
+                let derived_files = ServeDir::new(folder)
+                    .append_index_html_on_directories(false)
+                    .call_fallback_on_method_not_allowed(true)
+                    .fallback(missing);
+
+                router.nest_service(&route, derived_files)
+            }
+            None => router,
+        };
+
         router
             .fallback(not_found)
             .layer(CatchPanicLayer::custom(panic_response))

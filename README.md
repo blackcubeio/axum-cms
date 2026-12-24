@@ -23,7 +23,6 @@ ICU is read through its C library (`rust_icu`): it must be installed with its de
 ```rust,no_run
 use axum::Router;
 use axum_cms::{Cms, CmsElement, CmsHandlers, CmsOptions, CmsSettings};
-use blackcube_dcore::{Dcore, DcoreConfiguration};
 
 /// The handler of the pages whose type names the route `page`.
 async fn show(CmsElement(element): CmsElement) -> String {
@@ -32,15 +31,14 @@ async fn show(CmsElement(element): CmsElement) -> String {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let database = CmsSettings::default().connect().await?;
-    let dcore = Dcore::new(DcoreConfiguration::new(database));
     let options = CmsOptions {
         excluded_prefixes: vec!["assets/".to_owned()],
         xeo: true,
         md_alternate: true,
         ..CmsOptions::default()
     };
-    let cms = Cms::new(dcore, options, CmsHandlers::new().page("page", show));
+    let handlers = CmsHandlers::new().page("page", show);
+    let cms = Cms::from_settings(&CmsSettings::default(), options, handlers).await?;
 
     cms.register_types().await?;
 

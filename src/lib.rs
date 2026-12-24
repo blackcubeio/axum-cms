@@ -21,7 +21,7 @@ pub use csrf::{CSRF_COOKIE_NAME, CSRF_HEADER_NAME, CSRF_PARAMETER_NAME};
 pub use exception::CmsException;
 pub use handlers::{CmsElements, CmsHandlers};
 pub use locale::LOCALE_COOKIE_NAME;
-pub use options::{CmsOptions, JsonLdTransformer};
+pub use options::{CmsCacheFolder, CmsOptions, JsonLdTransformer};
 pub use settings::{CmsSettings, CmsSettingsError};
 pub use types::type_name;
 

@@ -8,7 +8,7 @@ An application holds its handlers, its templates and its own routes only. A hand
 
 | | |
 |---|---|
-| Crate | `axum-cms`, edition 2024, `rust-version` 1.94 |
+| Crate | `axum-cms`, edition 2024, `rust-version` 1.99 |
 | Mount | `Cms`, `cms_routing`, `CmsOptions`, `JsonLdTransformer` |
 | Handlers | `CmsHandlers<S>`, `CmsElements` |
 | Parameters of a handler | `CmsElement`, `CmsContent`, `CmsTag`, `CmsSlug`, `CmsXeo`, `CmsScope`, `CmsLocale`, `CmsUri`, `CsrfToken`, `CmsException` |
@@ -32,7 +32,7 @@ An application holds its handlers, its templates and its own routes only. A hand
 6. An error handler is `error(route, statuses, handler)`; `default_error(handler)` answers the errors the CMS has no page for.
 7. A handler fails by returning a `CmsException`; any `std::error::Error` becomes a 500 with `?`. A response written by hand with an error status is not an error.
 8. The scope of dcore of the request is the parameter `CmsScope`: there is no ambient scope.
-9. A setting that is not given is read from the environment under the names of a PHP Blackcube application (`DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_TABLE_PREFIX`, `APP_TIMEZONE`).
+9. A setting that is not given is read from the environment under the names of a PHP Blackcube application (`DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_TABLE_PREFIX`, `APP_TIMEZONE`, `FILESYSTEM_LOCAL_PATH`). `Cms::from_settings()` builds dcore on them, its files included.
 10. Every request but `GET`, `HEAD` and `OPTIONS` carries the CSRF token: field `_csrf` or header `X-CSRF-Token`.
 11. `Cms::register_types()` is called by the application when it starts; nothing calls it for it.
 
