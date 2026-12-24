@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-24
+
 The port of `@blackcube/nestjs-cms` 1.0 for axum.
 
 - `Cms`: the CMS mounted on a router by `mount()`, or as a middleware (`cms_routing`).
