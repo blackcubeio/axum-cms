@@ -1,8 +1,10 @@
+use std::convert::Infallible;
 use std::sync::Arc;
 
 use axum::extract::FromRequestParts;
 use axum::http::StatusCode;
 use axum::http::request::Parts;
+use axum::response::{IntoResponseParts, ResponseParts};
 use blackcube_dcore::models::{content, slug, tag};
 use blackcube_dcore::{DcoreScope, Element};
 use blackcube_ssr::{RequestUri, XeoInjection};
@@ -57,8 +59,22 @@ pub struct CmsUri(pub RequestUri);
 
 /// The language of the request: the one of the page when the site handles it, else the one the visitor kept, else
 /// the default one of the application. `None` when none is set.
+///
+/// Given by the application in the extensions of a request before the CMS, it is the language of a request that asks
+/// for none. Returned with a response — `(CmsLocale(Some(language)), Redirect::to("/"))` —, it is a language switch:
+/// the language is kept in the cookie of the visitor when the site handles it, and ignored otherwise.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CmsLocale(pub Option<String>);
+
+impl IntoResponseParts for CmsLocale {
+    type Error = Infallible;
+
+    fn into_response_parts(self, mut parts: ResponseParts) -> Result<ResponseParts, Infallible> {
+        parts.extensions_mut().insert(self);
+
+        Ok(parts)
+    }
+}
 
 /// The page of the request: a content or a tag. On a route that is not a page of the CMS, the request fails (500).
 #[derive(Debug, Clone, PartialEq)]

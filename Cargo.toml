@@ -22,6 +22,9 @@ cookie = "0.18"
 fancy-regex = "0.22"
 form_urlencoded = "1"
 percent-encoding = "2"
+rust_icu_common = "5.8"
+rust_icu_sys = "5.8"
+rust_icu_uloc = "5.8"
 rand = "0.10"
 sea-orm = { version = "2.0.4", default-features = false, features = ["sqlx-mysql", "runtime-tokio-rustls"] }
 serde_json = { version = "1", features = ["preserve_order"] }

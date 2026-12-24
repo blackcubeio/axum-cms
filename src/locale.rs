@@ -1,7 +1,9 @@
 use axum::http::HeaderMap;
+use axum::http::header::ACCEPT_LANGUAGE;
 use blackcube_dcore::{DcoreError, DcoreScope};
 use blackcube_ssr::supported_language_ids;
 
+use crate::accept_language::primary_language;
 use crate::cookies::cookie_value;
 
 /// The cookie the language of the visitor is kept in — the one of a PHP Blackcube application.
@@ -15,17 +17,27 @@ pub(crate) async fn is_supported(scope: &DcoreScope, language_id: &str) -> Resul
         .any(|supported| supported == language_id))
 }
 
-/// The language a request asks for: the one its cookie keeps when the site handles it; else the one the application
-/// gave; `None` when there is none.
+/// The language a request asks for: the one its cookie keeps when the site handles it; else the one of its
+/// `Accept-Language` header when the site handles it; else the one the application gave; `None` when there is none.
 pub(crate) async fn requested_locale(
     scope: &DcoreScope,
     headers: &HeaderMap,
     given: Option<String>,
 ) -> Result<Option<String>, DcoreError> {
     let kept = cookie_value(headers, LOCALE_COOKIE_NAME);
+    let browser = headers
+        .get(ACCEPT_LANGUAGE)
+        .map(|header| primary_language(header.as_bytes()))
+        .unwrap_or_default();
+    let is_kept = match &kept {
+        Some(kept) => is_supported(scope, kept).await?,
+        None => false,
+    };
+    let is_asked = is_kept == false && browser.is_empty() == false && is_supported(scope, &browser).await? == true;
 
-    match kept {
-        Some(kept) if is_supported(scope, &kept).await? == true => Ok(Some(kept)),
-        _ => Ok(given),
+    match (is_kept, is_asked) {
+        (true, _) => Ok(kept),
+        (false, true) => Ok(Some(browser)),
+        (false, false) => Ok(given),
     }
 }

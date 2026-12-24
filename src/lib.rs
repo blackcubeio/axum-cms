@@ -2,6 +2,7 @@
 //! routes and the redirects, keeps the language of the visitor, answers an error with the error pages of the CMS,
 //! and writes and checks the CSRF token.
 
+mod accept_language;
 mod cms;
 mod context;
 mod cookies;

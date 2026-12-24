@@ -111,6 +111,11 @@ async fn show_broken_default_error(CmsElement(_element): CmsElement) -> StatusCo
     StatusCode::OK
 }
 
+/// A language switch: the language is returned with the answer.
+async fn switch_language(axum::extract::Path(language): axum::extract::Path<String>) -> (CmsLocale, StatusCode) {
+    (CmsLocale(Some(language)), StatusCode::NO_CONTENT)
+}
+
 async fn teapot() -> StatusCode {
     StatusCode::IM_A_TEAPOT
 }
@@ -148,6 +153,7 @@ fn application_of(site: &MeasuredSite, options: CmsOptions, handlers: CmsHandler
         .route("/api/ping", get(ping))
         .route("/api/broken", get(broken))
         .route("/api/panic", get(panicking))
+        .route("/api/language/{language}", get(switch_language))
         .route("/api/forbidden", get(forbidden))
         .route("/api/teapot", get(teapot))
         .route("/api/save", post(save));
@@ -337,6 +343,27 @@ async fn the_language_is_the_one_of_the_page_then_the_one_the_visitor_keeps() {
         "en"
     );
 
+    // the language of the browser when the site handles it, after the one the visitor kept
+    let ask_in = async |accepted: &str, kept: Option<&str>| {
+        let mut asked = request(Method::GET, "http://www.site.test/api/ping");
+
+        asked
+            .headers_mut()
+            .insert("accept-language", accepted.parse().expect("a header"));
+        if let Some(kept) = kept {
+            asked
+                .headers_mut()
+                .insert(COOKIE, format!("locale={kept}").parse().expect("a header"));
+        }
+
+        json_of(application.clone().oneshot(asked).await.expect("an answer")).await["locale"].clone()
+    };
+
+    assert_eq!(ask_in("fr-FR,fr;q=0.9,en;q=0.8", None).await, "fr");
+    assert_eq!(ask_in("en-GB;q=0.5, fr;q=0.9", None).await, "fr");
+    assert_eq!(ask_in("de-DE,de;q=0.9", None).await, "en");
+    assert_eq!(ask_in("de", Some("fr")).await, "fr");
+
     let unsecured_page = application
         .clone()
         .oneshot(request(Method::GET, "http://www.site.test/a-propos"))
@@ -347,6 +374,27 @@ async fn the_language_is_the_one_of_the_page_then_the_one_the_visitor_keeps() {
         cookies_of(&unsecured_page),
         ["locale=fr; HttpOnly; SameSite=Lax; Path=/"]
     );
+
+    // a language switch keeps a language the site handles, and ignores another
+    let switched = application
+        .clone()
+        .oneshot(request(Method::GET, "https://www.site.test/api/language/fr"))
+        .await
+        .expect("an answer");
+
+    assert_eq!(switched.status(), StatusCode::NO_CONTENT);
+    assert_eq!(
+        cookies_of(&switched),
+        ["locale=fr; HttpOnly; SameSite=Lax; Secure; Path=/"]
+    );
+
+    let ignored = application
+        .clone()
+        .oneshot(request(Method::GET, "https://www.site.test/api/language/en"))
+        .await
+        .expect("an answer");
+
+    assert_eq!(cookies_of(&ignored), Vec::<String>::new());
 
     let (_, without_language) = application_without_language(&site, default_english);
     let unread = without_language

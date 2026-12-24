@@ -128,6 +128,19 @@ impl Cms {
             response = self.error_page(head, &context, exception, response).await;
         }
 
+        let switched = response
+            .extensions()
+            .get::<CmsLocale>()
+            .and_then(|locale| locale.0.clone());
+
+        if let Some(language_id) = switched {
+            match is_supported(&context.scope, &language_id).await {
+                Ok(true) => locale_cookie = Some(language_id),
+                Ok(false) => {}
+                Err(error) => tracing::error!("The language {language_id} was not kept: {error}"),
+            }
+        }
+
         let cookies = [
             context.csrf.issued().map(|token| (CSRF_COOKIE_NAME, token)),
             locale_cookie.map(|locale| (LOCALE_COOKIE_NAME, locale)),
