@@ -450,6 +450,8 @@ dependencies = [
 [[package]]
 name = "blackcube-dcore"
 version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "21d4cb21a5a247a824b6ee004491bf25243661d4b38de5e3ba10a284fa7c3e29"
 dependencies = [
  "async-trait",
  "blackcube-fileprovider",
@@ -503,6 +505,8 @@ checksum = "53591bf5e24070f6ffdc6b2bd375667b8f8c8ebb21c3e9708da44a664b701d4a"
 [[package]]
 name = "blackcube-ssr"
 version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c4f34130421b08da072bcda8e480e02ae79b7b17f6dab1c6dda86984f41cfcfd"
 dependencies = [
  "blackcube-dcore",
  "fancy-regex",
