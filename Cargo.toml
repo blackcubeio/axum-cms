@@ -1,0 +1,43 @@
+[package]
+name = "axum-cms"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.94"
+description = "Blackcube CMS for axum: one mount that routes a request to the handler of its page, answers the special routes and the redirects, keeps the language of the visitor, answers an error with the error pages of the CMS, and writes and checks the CSRF token."
+authors = ["Philippe Gaultier <philippe@blackcube.io>"]
+license = "BSD-3-Clause"
+homepage = "https://github.com/blackcubeio/axum-cms"
+repository = "https://github.com/blackcubeio/axum-cms"
+readme = "README.md"
+keywords = ["axum", "cms", "blackcube", "ssr", "routing"]
+categories = ["web-programming::http-server"]
+include = ["src/**/*", "docs/**/*", "llm-doc/**/*", "README.md", "CHANGELOG.md", "LICENSE.md"]
+
+[dependencies]
+axum = "0.8"
+base64 = "0.22"
+blackcube-dcore = { version = "1.0", path = "../blackcube-dcore" }
+blackcube-ssr = { version = "1.0", path = "../blackcube-ssr" }
+cookie = "0.18"
+fancy-regex = "0.22"
+form_urlencoded = "1"
+percent-encoding = "2"
+rand = "0.10"
+sea-orm = { version = "2.0.4", default-features = false, features = ["sqlx-mysql", "runtime-tokio-rustls"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+subtle = "2"
+thiserror = "2"
+tower = { version = "0.5", features = ["util"] }
+tracing = "0.1"
+
+[dev-dependencies]
+async-trait = "0.1"
+blackcube-hazeltree = "1.0"
+blackcube-php-compat = "1.0"
+dotenvy = "0.15"
+serde = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync"] }
+
+[lints.clippy]
+# Signature Blackcube : comparaison explicite (`x == false`), jamais `!x`.
+bool_comparison = "allow"
