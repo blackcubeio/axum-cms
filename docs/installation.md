@@ -7,7 +7,7 @@
 axum = "0.8"
 axum-cms = "1.0"
 blackcube-dcore = "1.0"
-blackcube-fileprovider = "1.1"
+blackcube-fileprovider = "1.2"
 ```
 
 `blackcube-fileprovider` is named for its image driver, a feature of its own that is on by default: without it among

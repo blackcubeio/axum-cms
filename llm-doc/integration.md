@@ -18,7 +18,7 @@
 axum = "0.8"
 axum-cms = "1.0"
 blackcube-dcore = "1.0"
-blackcube-fileprovider = "1.1" # its image driver, a default feature: without it an image comes out as it was stored
+blackcube-fileprovider = "1.2" # its image driver, a default feature: without it an image comes out as it was stored
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread"] }
 ```
 
