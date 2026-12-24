@@ -90,6 +90,27 @@ async fn forbidden() -> CmsException {
     CmsException::new(StatusCode::FORBIDDEN, "not for you")
 }
 
+/// A route that fails on an error of its own: `?` is enough.
+async fn broken() -> Result<String, CmsException> {
+    let read = std::fs::read_to_string("/nowhere/at/all")?;
+
+    Ok(read)
+}
+
+async fn panicking() -> String {
+    panic!("the route panicked")
+}
+
+/// The error handler by default of the application: the error, without an element.
+async fn show_default_error(exception: CmsException, CmsLocale(locale): CmsLocale) -> Json<Value> {
+    Json(json!({ "default": exception.status().as_u16(), "message": exception.message(), "locale": locale }))
+}
+
+/// An error handler by default that fails itself: it asks for an element it is not given.
+async fn show_broken_default_error(CmsElement(_element): CmsElement) -> StatusCode {
+    StatusCode::OK
+}
+
 async fn teapot() -> StatusCode {
     StatusCode::IM_A_TEAPOT
 }
@@ -118,9 +139,15 @@ fn options(xeo: bool, md_alternate: bool) -> CmsOptions {
 }
 
 fn application(site: &MeasuredSite, options: CmsOptions) -> (Cms, Router) {
-    let cms = Cms::new(site.dcore.clone(), options, handlers());
+    application_of(site, options, handlers())
+}
+
+fn application_of(site: &MeasuredSite, options: CmsOptions, handlers: CmsHandlers) -> (Cms, Router) {
+    let cms = Cms::new(site.dcore.clone(), options, handlers);
     let routes = Router::new()
         .route("/api/ping", get(ping))
+        .route("/api/broken", get(broken))
+        .route("/api/panic", get(panicking))
         .route("/api/forbidden", get(forbidden))
         .route("/api/teapot", get(teapot))
         .route("/api/save", post(save));
@@ -633,6 +660,103 @@ async fn an_error_is_answered_by_the_error_page_of_its_status() {
 
     assert_eq!(written_by_hand.status(), StatusCode::IM_A_TEAPOT);
     assert_eq!(body_of(written_by_hand).await, "");
+}
+
+#[tokio::test]
+async fn any_error_and_a_panic_are_answered_as_a_500() {
+    let site = MeasuredSite::write().await;
+
+    write_error_pages(&site).await;
+
+    let handlers = CmsHandlers::new()
+        .page("page", show_page)
+        .page("tag-only", panicking)
+        .error("failure", 500..=599, show_error);
+    let (_, application) = application_of(&site, options(true, true), handlers);
+    let ask = async |url: &str| {
+        application
+            .clone()
+            .oneshot(request(Method::GET, url))
+            .await
+            .expect("an answer")
+    };
+    let broken = ask("https://www.site.test/api/broken").await;
+
+    assert_eq!(broken.status(), StatusCode::INTERNAL_SERVER_ERROR);
+
+    let broken = json_of(broken).await;
+
+    assert_eq!(broken["error"], "Panne");
+    assert_eq!(broken["status"], 500);
+    assert!(broken["message"].as_str().expect("a message").contains("No such file"));
+
+    // a route of the application that panics, then the handler of a page
+    let panicked = ask("https://www.site.test/api/panic").await;
+
+    assert_eq!(panicked.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(
+        json_of(panicked).await,
+        json!({ "error": "Panne", "status": 500, "message": "the route panicked", "locale": null, "hasXeo": true })
+    );
+
+    let panicked_page = ask("https://www.site.test/bare").await;
+
+    assert_eq!(panicked_page.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(
+        headers_of(&panicked_page),
+        json!([["Content-Type", "application/json"]])
+    );
+    assert_eq!(json_of(panicked_page).await["message"], "the route panicked");
+}
+
+#[tokio::test]
+async fn an_error_the_cms_has_no_page_for_is_answered_by_the_default_error_handler() {
+    let site = MeasuredSite::write().await;
+    let (_, application) = application_of(&site, options(true, true), handlers().default_error(show_default_error));
+    let ask = async |url: &str| {
+        application
+            .clone()
+            .oneshot(request(Method::GET, url))
+            .await
+            .expect("an answer")
+    };
+
+    // no element of the type of the handler
+    let not_found = ask("https://www.site.test/missing").await;
+
+    assert_eq!(not_found.status(), StatusCode::NOT_FOUND);
+    assert_eq!(
+        json_of(not_found).await,
+        json!({ "default": 404, "message": "Not Found", "locale": null })
+    );
+
+    write_error_pages(&site).await;
+
+    // the page of the CMS when there is one, the default one when the page of the CMS fails
+    assert_eq!(
+        json_of(ask("https://www.site.test/missing").await).await["error"],
+        "Introuvable"
+    );
+
+    let failed = ask("https://www.site.test/api/broken").await;
+
+    assert_eq!(failed.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(json_of(failed).await["default"], 500);
+
+    // a default handler that fails itself: the status alone
+    let (_, failing) = application_of(
+        &site,
+        options(true, true),
+        handlers().default_error(show_broken_default_error),
+    );
+    let alone = failing
+        .clone()
+        .oneshot(request(Method::GET, "https://www.site.test/api/broken"))
+        .await
+        .expect("an answer");
+
+    assert_eq!(alone.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(body_of(alone).await, "");
 }
 
 #[tokio::test]

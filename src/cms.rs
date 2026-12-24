@@ -13,12 +13,13 @@ use blackcube_dcore::{Dcore, Element};
 use blackcube_ssr::{Handlers, Route, SpecialRoute, SsrRouting, XeoInjection};
 use serde_json::Value;
 use tower::ServiceExt;
+use tower_http::catch_panic::CatchPanicLayer;
 
 use crate::context::{CmsContext, CmsLocale};
 use crate::cookies::visit_cookie;
 use crate::csrf::{CSRF_COOKIE_NAME, CSRF_PARAMETER_NAME, CsrfState, sent_token};
 use crate::exception::CmsException;
-use crate::handlers::{CmsElements, CmsHandlers};
+use crate::handlers::{CmsElements, CmsHandlers, CmsRegistry, panic_response};
 use crate::locale::{LOCALE_COOKIE_NAME, is_supported, requested_locale};
 use crate::options::CmsOptions;
 use crate::request_uri::request_uri;
@@ -32,6 +33,7 @@ pub(crate) struct CmsContent {
     pub routing: SsrRouting,
     pub handlers: Handlers<MethodRouter>,
     pub served: Vec<(String, CmsElements)>,
+    pub default_error: Option<MethodRouter>,
 }
 
 /// THE CMS OF AN APPLICATION: built once when it starts, mounted on its router.
@@ -39,14 +41,18 @@ pub(crate) struct CmsContent {
 /// For each request it opens the scope of dcore, checks the CSRF token of a request that changes something, reads
 /// the language of the visitor, and looks for what answers the address: a redirection, a document the site writes by
 /// itself (`robots.txt`, `sitemap.xml`, `llms.txt`, `llms-full.txt`, `*.md`), or a page — the handler its type names.
-/// An address that is not for the CMS goes on to the routes of the application. An error — a `CmsException` — is
-/// answered by the error page of the CMS for its status.
+/// An address that is not for the CMS goes on to the routes of the application.
+///
+/// An error — a `CmsException`, any error a handler returns with `?`, a handler that panics — is answered as the PHP
+/// answers an exception: by the error page of the CMS for its status, else by the error handler by default of the
+/// application, else by the status alone.
 #[derive(Clone)]
 pub struct Cms {
     pub(crate) content: Arc<CmsContent>,
 }
 
 /// What is kept of a request to ask for the page of its error once the request itself is consumed.
+#[derive(Clone)]
 struct RequestHead {
     method: Method,
     uri: Uri,
@@ -59,7 +65,11 @@ impl Cms {
     /// * `options` — what the application tells the CMS about its pages
     /// * `handlers` — the handlers of the application, with its state (`CmsHandlers::with_state()`)
     pub fn new(dcore: Dcore, options: CmsOptions, handlers: CmsHandlers<()>) -> Cms {
-        let (handlers, served) = handlers.into_registry();
+        let CmsRegistry {
+            handlers,
+            served,
+            default_error,
+        } = handlers.into_registry();
         let routing = SsrRouting::new()
             .with_excluded_prefixes(options.excluded_prefixes.clone())
             .with_special_paths(options.special_paths.clone());
@@ -71,6 +81,7 @@ impl Cms {
                 routing,
                 handlers,
                 served,
+                default_error,
             }),
         }
     }
@@ -79,11 +90,13 @@ impl Cms {
         &self.content.dcore
     }
 
-    /// Mounts the CMS on the router of the application: every request goes through it, and an address nothing
-    /// answers is a 404 the error page of the CMS answers. The routes of the application are the ones of `router`.
+    /// Mounts the CMS on the router of the application: every request goes through it, an address nothing answers
+    /// is a 404 and a route that panics a 500, both answered as any error. The routes of the application are the
+    /// ones of `router`.
     pub fn mount(&self, router: Router) -> Router {
         router
             .fallback(not_found)
+            .layer(CatchPanicLayer::custom(panic_response))
             .layer(from_fn_with_state(self.clone(), cms_routing))
     }
 
@@ -243,8 +256,9 @@ impl Cms {
         Ok(response)
     }
 
-    /// The page of an error, else what was answered. A page that fails itself is logged, and the status is answered
-    /// alone.
+    /// What answers an error, as the PHP does: the error page of the CMS, else the error handler by default of the
+    /// application, else what was answered — the status alone. An error page that fails itself is logged, as is a
+    /// 500 nothing renders.
     async fn error_page(
         &self,
         head: RequestHead,
@@ -252,11 +266,27 @@ impl Cms {
         exception: CmsException,
         answered: Response,
     ) -> Response {
-        match self.error_page_of(head, context, exception).await {
-            Ok(Some(page)) => page,
-            Ok(None) => answered,
+        let cms_page = self.cms_error_page(head.clone(), context, exception.clone()).await;
+        let page = match cms_page {
+            Ok(Some(page)) => Some(page),
+            Ok(None) => None,
             Err(failure) => {
                 tracing::error!("CMS error handler failed, default error page used instead: {failure}");
+
+                None
+            }
+        };
+        let page = match page {
+            Some(page) => Some(page),
+            None => self.default_error_page(head, context, exception.clone()).await,
+        };
+
+        match page {
+            Some(page) => page,
+            None => {
+                if exception.is_server_error() == true {
+                    tracing::error!("{}: {exception}", exception.status());
+                }
 
                 answered
             }
@@ -265,7 +295,7 @@ impl Cms {
 
     /// The handler of the status, with the first element of its type — in the language of the request first, then
     /// in any —, the error and the status. `None` without a handler or without an element.
-    async fn error_page_of(
+    async fn cms_error_page(
         &self,
         head: RequestHead,
         context: &CmsContext,
@@ -290,15 +320,7 @@ impl Cms {
                 page_context.element = Some(element);
                 page_context.exception = Some(exception);
 
-                let mut request = Request::new(Body::empty());
-
-                *request.method_mut() = head.method;
-                *request.uri_mut() = head.uri;
-                *request.version_mut() = head.version;
-                *request.headers_mut() = head.headers;
-                request.extensions_mut().insert(page_context);
-
-                let mut response = dispatch(handler, request).await;
+                let mut response = dispatch(handler, head.request(page_context)).await;
                 let failure = response.extensions().get::<CmsException>().cloned();
 
                 match failure {
@@ -312,6 +334,59 @@ impl Cms {
             }
         }
     }
+
+    /// The error handler by default of the application, given the error and no element. `None` when the application
+    /// gave none, or when it fails itself — which is logged.
+    async fn default_error_page(
+        &self,
+        head: RequestHead,
+        context: &CmsContext,
+        exception: CmsException,
+    ) -> Option<Response> {
+        let status = exception.status();
+
+        match &self.content.default_error {
+            None => None,
+            Some(handler) => {
+                let mut page_context = context.clone();
+
+                page_context.element = None;
+                page_context.xeo = None;
+                page_context.exception = Some(exception);
+
+                let mut response = dispatch(handler, head.request(page_context)).await;
+                let failure = response.extensions().get::<CmsException>().cloned();
+
+                match failure {
+                    Some(failure) => {
+                        tracing::error!("Default error handler failed, status answered alone: {failure}");
+
+                        None
+                    }
+                    None => {
+                        *response.status_mut() = status;
+
+                        Some(response)
+                    }
+                }
+            }
+        }
+    }
+}
+
+impl RequestHead {
+    /// The request of an error page: the one that failed, without its body, with what the page is given.
+    fn request(self, context: CmsContext) -> Request {
+        let mut request = Request::new(Body::empty());
+
+        *request.method_mut() = self.method;
+        *request.uri_mut() = self.uri;
+        *request.version_mut() = self.version;
+        *request.headers_mut() = self.headers;
+        request.extensions_mut().insert(context);
+
+        request
+    }
 }
 
 /// The CMS as a middleware of axum, for an application that mounts it itself:
@@ -322,7 +397,7 @@ pub async fn cms_routing(State(cms): State<Cms>, request: Request, next: Next) -
 }
 
 async fn not_found() -> CmsException {
-    CmsException::from(StatusCode::NOT_FOUND)
+    CmsException::of(StatusCode::NOT_FOUND)
 }
 
 async fn dispatch(handler: &MethodRouter, request: Request) -> Response {
@@ -364,7 +439,7 @@ async fn checked_body(parts: &Parts, body: Body, csrf: &CsrfState) -> Result<Bod
 
             match csrf.is_valid(sent.as_deref()) {
                 true => Ok(body),
-                false => Err(CmsException::from(StatusCode::UNPROCESSABLE_ENTITY)),
+                false => Err(CmsException::of(StatusCode::UNPROCESSABLE_ENTITY)),
             }
         }
     }
@@ -387,7 +462,7 @@ async fn csrf_field(parts: &Parts, body: Body) -> Result<(Option<String>, Body),
         true => {
             let bytes = to_bytes(body, BODY_LIMIT)
                 .await
-                .map_err(|_| CmsException::from(StatusCode::PAYLOAD_TOO_LARGE))?;
+                .map_err(|_| CmsException::of(StatusCode::PAYLOAD_TOO_LARGE))?;
             let field = match is_json {
                 true => serde_json::from_slice::<Value>(&bytes)
                     .ok()
