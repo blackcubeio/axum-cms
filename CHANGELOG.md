@@ -17,9 +17,9 @@ The port of `@blackcube/nestjs-cms` 1.0 for axum.
 - The error pages, as the PHP answers them: the page of the CMS, else the error handler by default of the
   application, else the status alone.
 - `Cms::register_types()`: a type written at start-up for each route no type carries.
-- `CmsSettings`: the settings read from the environment under the names of a PHP Blackcube application, and the
-  connection opened with them.
+- `CmsSettings`: the settings read from the environment under the names of a PHP Blackcube application, and dcore
+  built with them — the connection, the files of the contents, the cache of the derived files
+  (`blackcube-fileprovider`). `Cms::from_settings()` mounts the CMS on them.
+- The folder of the derived files served under its URL (`CmsOptions::cache_folder`).
 - Documentation: `docs/` for developers, `llm-doc/` for LLMs, shipped in the crate; the examples of `docs/` are
   compiled by the tests.
-
-Not ported yet: the files of the contents and the cache of the derived images.

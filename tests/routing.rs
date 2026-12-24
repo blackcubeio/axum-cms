@@ -12,8 +12,8 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use axum_cms::{
-    CSRF_HEADER_NAME, Cms, CmsContent, CmsElement, CmsException, CmsHandlers, CmsLocale, CmsOptions, CmsScope, CmsSlug,
-    CmsTag, CmsUri, CmsXeo, CsrfToken, type_name,
+    CSRF_HEADER_NAME, Cms, CmsCacheFolder, CmsContent, CmsElement, CmsException, CmsHandlers, CmsLocale, CmsOptions,
+    CmsScope, CmsSlug, CmsTag, CmsUri, CmsXeo, CsrfToken, type_name,
 };
 use blackcube_dcore::Element;
 use blackcube_dcore::models::r#type;
@@ -708,6 +708,63 @@ async fn an_error_is_answered_by_the_error_page_of_its_status() {
 
     assert_eq!(written_by_hand.status(), StatusCode::IM_A_TEAPOT);
     assert_eq!(body_of(written_by_hand).await, "");
+}
+
+#[tokio::test]
+async fn the_derived_files_are_served_under_the_url_of_their_folder() {
+    let site = MeasuredSite::write().await;
+    let folder = site.files.root.path().join("cache");
+    let cache_folder = CmsCacheFolder {
+        path: folder.to_str().expect("a path").to_owned(),
+        url: "/cache".to_owned(),
+    };
+    let served = CmsOptions {
+        cache_folder: Some(cache_folder),
+        ..options(true, true)
+    };
+    let (_, application) = application(&site, served);
+    let ask = async |method: Method, url: &str| {
+        application
+            .clone()
+            .oneshot(request(method, url))
+            .await
+            .expect("an answer")
+    };
+
+    write_error_pages(&site).await;
+
+    // the page whose image the PHP measured: the cache of files writes its derived file, under the name of the PHP
+    let page = ask(Method::GET, "https://www.site.test/").await;
+
+    assert_eq!(page.status(), StatusCode::OK);
+
+    let written = std::fs::read(folder.join("seo/hero-c000ed.png")).expect("the derived file");
+    let image = ask(Method::GET, "https://www.site.test/cache/seo/hero-c000ed.png").await;
+
+    assert_eq!(image.status(), StatusCode::OK);
+    assert_eq!(image.headers()[CONTENT_TYPE], "image/png");
+    assert_eq!(cookies_of(&image), Vec::<String>::new());
+    assert_eq!(
+        to_bytes(image.into_body(), usize::MAX).await.expect("a body").to_vec(),
+        written
+    );
+
+    // a file that is not there, and a folder: a 404 as any other, answered by the error page of the CMS
+    for url in [
+        "https://www.site.test/cache/seo/none.png",
+        "https://www.site.test/cache/seo/",
+        "https://www.site.test/cache/../fs/seo/hero.png",
+    ] {
+        let missing = ask(Method::GET, url).await;
+
+        assert_eq!(missing.status(), StatusCode::NOT_FOUND, "{url}");
+        assert_eq!(json_of(missing).await["error"], "Introuvable", "{url}");
+    }
+
+    // a request that changes something carries its token there as anywhere
+    let posted = ask(Method::POST, "https://www.site.test/cache/seo/hero-c000ed.png").await;
+
+    assert_eq!(posted.status(), StatusCode::UNPROCESSABLE_ENTITY);
 }
 
 #[tokio::test]

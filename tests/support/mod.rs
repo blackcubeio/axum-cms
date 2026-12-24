@@ -5,14 +5,18 @@
 #![allow(dead_code)]
 
 use std::path::Path;
-use std::sync::Arc;
 
-use async_trait::async_trait;
-use blackcube_dcore::{Dcore, DcoreConfiguration, FileUrlError, FileUrls, set_table_prefix};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use blackcube_dcore::fileprovider::{
+    CacheFile, CacheFileOptions, FileConfig, FileProvider, FileProviderOptions, Filesystem, FilesystemConfig,
+};
+use blackcube_dcore::{Dcore, DcoreConfiguration, set_table_prefix};
 use blackcube_ssr::RequestUri;
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+use tempfile::TempDir;
 use tokio::sync::{Mutex, MutexGuard};
 
 pub const TABLE_PREFIX: &str = "rustCms_";
@@ -101,29 +105,61 @@ pub async fn insert_rows(database: &DatabaseConnection, name: &str, rows: &[Valu
     execute(database, &script.join(";\n")).await;
 }
 
-/// The files of the measure: the URLs the cache of files of the PHP gave them, by path and width.
-struct MeasuredFiles;
+/// The stored files of the measure — the same image under each of its paths — on two local filesystems (`@blfs` in
+/// `fs`, `@bltmp` in `tmp`), and a cache of files (`cache`, served under `/cache`), in a temporary folder gone with the
+/// value.
+pub struct MeasuredFiles {
+    pub root: TempDir,
+    pub file_provider: FileProvider,
+    pub cache_file: CacheFile,
+}
 
-#[async_trait]
-impl FileUrls for MeasuredFiles {
-    async fn url(&self, path: &str, width: Option<u32>) -> Result<Option<String>, FileUrlError> {
-        let url = match (path, width) {
-            ("@blfs/seo/author.png", Some(96)) => Some("author-fe6671"),
-            ("@blfs/seo/hero.png", None) => Some("hero-c000ed"),
-            ("@blfs/seo/logo.png", None) => Some("logo-8ace44"),
-            ("@blfs/seo/photo.png", None) => Some("photo-af0ada"),
-            ("@blfs/seo/photo.png", Some(1200)) => Some("photo-bbff03"),
-            ("@blfs/seo/missing.png", _) => None,
-            other => return Err(format!("no measure of the file {other:?}").into()),
+impl MeasuredFiles {
+    async fn new(measured: &Value) -> Self {
+        let root = tempfile::tempdir().expect("a temporary folder");
+        let folder = |name: &str| {
+            let folder = root.path().join(name);
+
+            std::fs::create_dir(&folder).expect("a folder");
+
+            folder.to_str().expect("a path").to_owned()
         };
+        let file_provider = FileProvider::new(FileProviderOptions {
+            filesystems: vec![
+                ("@blfs".to_owned(), FilesystemConfig::Local { path: folder("fs") }),
+                ("@bltmp".to_owned(), FilesystemConfig::Local { path: folder("tmp") }),
+            ],
+            ..FileProviderOptions::default()
+        })
+        .expect("a file provider");
+        let cache_file = CacheFile::new(CacheFileOptions {
+            file_provider: file_provider.clone(),
+            cache_path: Some(folder("cache")),
+            cache_url: Some("/cache".to_owned()),
+        });
+        let png = STANDARD
+            .decode(measured["png"].as_str().expect("an image"))
+            .expect("an image");
 
-        Ok(url.map(|name| format!("/cache/seo/{name}.png")))
+        for path in measured["files"].as_array().expect("the files") {
+            file_provider
+                .write(path.as_str().expect("a path"), &png, FileConfig::default())
+                .await
+                .expect("a stored file");
+        }
+
+        Self {
+            root,
+            file_provider,
+            cache_file,
+        }
     }
 }
 
 /// The site of the measure of `blackcube/ssr`.
 pub struct MeasuredSite {
     pub dcore: Dcore,
+    pub files: MeasuredFiles,
     pub rows: Value,
     pub measured: Value,
     _guard: MutexGuard<'static, ()>,
@@ -170,10 +206,17 @@ impl MeasuredSite {
         )
         .await;
 
+        let measured: Value = fixture("php-ssr.json");
+        let files = MeasuredFiles::new(&measured).await;
+        let configuration = DcoreConfiguration::new(database.clone())
+            .with_file_provider(files.file_provider.clone())
+            .with_cache_file(files.cache_file.clone());
+
         Self {
-            dcore: Dcore::new(DcoreConfiguration::new(database.clone()).with_file_urls(Arc::new(MeasuredFiles))),
+            dcore: Dcore::new(configuration),
+            files,
             rows,
-            measured: fixture("php-ssr.json"),
+            measured,
             _guard: guard,
         }
     }

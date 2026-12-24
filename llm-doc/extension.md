@@ -15,7 +15,9 @@
 | layers on a handler | none on `CmsHandlers`; a layer added after `mount()` covers the whole application, the pages included |
 | another value read from the request in a handler | an extractor of the application (`FromRequestParts`), built on the parameters of the crate |
 | the application's own routes | the router given to `mount()`: a request no handler of the CMS answers goes on to them |
-| another connection, a cache, files | `Dcore` is built by the application (`DcoreConfiguration`); `CmsSettings` is optional |
+| another connection, a cache of the queries, another storage of the files (S3…) | `Dcore` is built by the application (`DcoreConfiguration`) and given to `Cms::new()`; `CmsSettings` is optional |
+| other folders for the files, another URL for the derived files | the fields of `CmsSettings` |
+| the derived files served by another server | `Cms::new()` with `cache_folder: None`, or a `cache_url` that is not a path of the site |
 | the CMS without the 404 nor the panics | `cms_routing` as a middleware |
 | a flag of the application | `CmsSettings::is_enabled(name)` |
 

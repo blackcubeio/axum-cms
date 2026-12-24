@@ -7,7 +7,11 @@
 axum = "0.8"
 axum-cms = "1.0"
 blackcube-dcore = "1.0"
+blackcube-fileprovider = "1.1"
 ```
+
+`blackcube-fileprovider` is named for its image driver, a feature of its own that is on by default: without it among
+the dependencies of the application, an image comes out as it was stored.
 
 ## ICU
 
@@ -31,7 +35,6 @@ A header gives the same language as in PHP for the same version of ICU.
 ```rust,no_run
 use axum::Router;
 use axum_cms::{Cms, CmsElement, CmsHandlers, CmsOptions, CmsSettings};
-use blackcube_dcore::{Dcore, DcoreConfiguration};
 
 async fn show(CmsElement(element): CmsElement) -> String {
     element.name().to_owned()
@@ -39,15 +42,14 @@ async fn show(CmsElement(element): CmsElement) -> String {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let database = CmsSettings::default().connect().await?;
-    let dcore = Dcore::new(DcoreConfiguration::new(database));
     let options = CmsOptions {
         excluded_prefixes: vec!["assets/".to_owned()],
         xeo: true,
         md_alternate: true,
         ..CmsOptions::default()
     };
-    let cms = Cms::new(dcore, options, CmsHandlers::new().page("page", show));
+    let handlers = CmsHandlers::new().page("page", show);
+    let cms = Cms::from_settings(&CmsSettings::default(), options, handlers).await?;
 
     cms.register_types().await?;
 
@@ -60,8 +62,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-`Cms::mount(router)` takes the router of the application, with its own routes, and returns the one to serve. `Cms` is
-built once and cloned freely.
+`Cms::from_settings()` builds the CMS on its settings — the connection, the files of the contents, the cache of the
+derived files. `Cms::mount(router)` takes the router of the application, with its own routes, and returns the one to
+serve. `Cms` is built once and cloned freely.
+
+An application that builds dcore itself — another storage of its files, a cache of its queries — gives it to
+`Cms::new(dcore, options, handlers)`.
 
 ## Options
 
@@ -76,6 +82,7 @@ built once and cloned freely.
 | `special_paths` | `robots.txt`, `sitemap.xml`, `llms.txt`, `llms-full.txt`, `.md` | `SpecialPaths` of `blackcube-ssr`; `None` for one: it is not served |
 | `default_locale` | `None` | the language of a request that asks for none the site handles |
 | `locale` | `true` | `false` leaves the language of a request to the application |
+| `cache_folder` | `None`; the one of the settings with `Cms::from_settings()` | the folder of the derived files and its URL (`CmsCacheFolder`): the CMS serves it and leaves the paths under its URL alone |
 
 ## Settings
 
@@ -87,11 +94,16 @@ application, under the names a PHP Blackcube application reads: the two share on
 | `database_url` | `DB_USER`, `DB_PASSWORD`, `DB_HOST` (`127.0.0.1`), `DB_PORT` (`3306`), `DB_DATABASE` | `mysql://login:password@host:port/databaseName` |
 | `table_prefix` | `DB_TABLE_PREFIX`, else none | the prefix of the tables |
 | `timezone` | `APP_TIMEZONE`, else the one of the database server | the time zone the publication dates of the contents are compared in: a name the database server knows (`Europe/Paris`), or an offset (`+01:00`) |
+| `filesystem_path` | `FILESYSTEM_LOCAL_PATH` | the folder the files of the contents are stored in (`@blfs`) |
+| `temporary_path` | `runtime/tmp` | the folder an upload lands in (`@bltmp`) |
+| `cache_path` | `public/cache` | the folder the derived files are written in |
+| `cache_url` | `/cache` | the URL that folder is served under |
 
-Without `DB_USER` or `DB_DATABASE`, and without the field that stands for them, `connect()` is an error: the
-application does not start.
+The folders that have a default are under the one the application is started from. Without `DB_USER`, `DB_DATABASE` or
+`FILESYSTEM_LOCAL_PATH`, and without the field that stands for them, the application does not start.
 
-`CmsSettings::connect()` opens the connection with these settings and gives dcore the prefix of the tables. The
+`CmsSettings::dcore()` builds dcore with these settings: `connect()` opens the connection and gives dcore the prefix of
+the tables, `file_provider()` gives the two filesystems and `cache_file()` the cache of the derived files. The
 environment is the one of the process: an application that keeps it in a `.env` file loads it first (`dotenvy`).
 
 `CmsSettings::is_debug()` reads `APP_DEBUG`, and `CmsSettings::is_enabled(name)` a flag of the application — on for
@@ -104,6 +116,7 @@ environment is the one of the process: an application that keeps it in a `.env` 
 | Pages | Routing, special routes, redirects, language, error pages. |
 | Types | `Cms::register_types()` writes a type for each route no type carries: the application calls it when it starts. |
 | Proxy | The scheme and the host of a request are the ones the visitor asked: `X-Forwarded-Proto` and `X-Forwarded-Host` are read first. |
+| Derived files | `cache_path` is served under `cache_url`, and the CMS leaves the paths under `cache_url` alone. A file that is not there is a 404 as any other. |
 | CSRF | See [request.md](request.md). |
 | Panics | A handler that panics answers a 500, as any error. |
 
@@ -118,8 +131,6 @@ refused (413).
 `cms_routing` is the CMS as a middleware, for an application that mounts it itself:
 `router.layer(axum::middleware::from_fn_with_state(cms, cms_routing))`. `mount()` adds the 404 of the addresses
 nothing answers and the 500 of the routes that panic.
-
-The files of the contents and the cache of the derived images are not ported yet.
 
 ## Tests
 

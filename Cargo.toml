@@ -2,7 +2,7 @@
 name = "axum-cms"
 version = "1.0.0"
 edition = "2024"
-rust-version = "1.94"
+rust-version = "1.99"
 description = "Blackcube CMS for axum: one mount that routes a request to the handler of its page, answers the special routes and the redirects, keeps the language of the visitor, answers an error with the error pages of the CMS, and writes and checks the CSRF token."
 authors = ["Philippe Gaultier <philippe@blackcube.io>"]
 license = "BSD-3-Clause"
@@ -31,15 +31,16 @@ serde_json = { version = "1", features = ["preserve_order"] }
 subtle = "2"
 thiserror = "2"
 tower = { version = "0.5", features = ["util"] }
-tower-http = { version = "0.7", features = ["catch-panic"] }
+tower-http = { version = "0.7", features = ["catch-panic", "fs"] }
 tracing = "0.1"
 
 [dev-dependencies]
-async-trait = "0.1"
+blackcube-fileprovider = "1.1"
 blackcube-hazeltree = "1.0"
 blackcube-php-compat = "1.0"
 dotenvy = "0.15"
 serde = "1"
+tempfile = "3"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync"] }
 
 [lints.clippy]
