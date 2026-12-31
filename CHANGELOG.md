@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-31
+
+- README: the PHP original has Yii, Slim and Laravel bindings.
+
 ## [1.0.0] - 2026-12-24
 
 The port of `@blackcube/nestjs-cms` 1.0 for axum.
