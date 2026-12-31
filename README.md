@@ -61,7 +61,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 | Package | |
 |---|---|
-| [`blackcube/ssr`](https://packagist.org/packages/blackcube/ssr) ([GitHub](https://github.com/blackcubeio/ssr)) | the PHP original, with its Yii and Laravel bindings |
+| [`blackcube/ssr`](https://packagist.org/packages/blackcube/ssr) ([GitHub](https://github.com/blackcubeio/ssr)) | the PHP original, with its Yii, Slim and Laravel bindings |
 | [`@blackcube/nestjs-cms`](https://www.npmjs.com/package/@blackcube/nestjs-cms) ([GitHub](https://github.com/blackcubeio/nestjs-cms)) | the binding for NestJS |
 
 ## Tests
