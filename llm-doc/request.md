@@ -24,8 +24,22 @@
 | 2 | with `xeo`, when the element has a slug: `XeoInjection::of_slug()`; with `md_alternate`, `with_markdown_alternate()`; `json_ld_transformer` is applied |
 | 3 | the handler is called with the request as it came: method, headers, body |
 | 4 | with `md_alternate`, when the element has a slug and the handler did not fail: `Link: <url>; rel="alternate"; type="text/markdown"` is appended |
+| 5 | when the element has a slug, the handler did not fail and its answer is not a redirection (`StatusCode::is_redirection()`): `SsrRouting::negotiated_markdown(&uri, accept)` of `blackcube-ssr`; a route → the answer becomes the one of that special route, without the `Link` header; `Vary: Accept` is appended in both cases |
 
-The answers measured on the PHP middleware for 34 requests (`tests/support/php-ssr.json`, `process`) are replayed through an axum router in the four configurations `xeo` × `md_alternate`: status, headers, special documents byte for byte (`tests/routing.rs`).
+`accept` is the `Accept` header of the request in one line: its values joined by `, `.
+
+The answers measured on the PHP middleware for 34 requests (`tests/support/php-ssr.json`, `process`) are replayed through an axum router in the four configurations `xeo` × `md_alternate`: status, headers, special documents byte for byte (`tests/routing.rs`). The measure was taken before a page was negotiated: the test expects `Vary: Accept` on a page in addition.
+
+## Markdown on the path of the page
+
+The page of a Content or of a Tag answers the document of `<path>.md` on its own path when the `Accept` header asks for markdown: `text/markdown` listed, with a quality that is not zero and not below the one of `text/html`; `*/*` does not ask for it (`blackcube-ssr`, `routing.md`). The answer is the one of the special route: 200, `text/markdown; charset=utf-8`, `Vary: Accept`, no `Link` header; 404 without a body when there is no document.
+
+- The handler of the page answers first. A redirection it answers — `(StatusCode::FOUND, [(LOCATION, url)])`, `Redirect` of axum — is returned as it is, without `Vary`.
+- Every other answer of the page carries `Vary: Accept`, HTML or markdown.
+- A handler that fails (`CmsException`) is left to the error chain: no negotiation, no `Vary`.
+- No option: it does not depend on `md_alternate`. With `special_paths.markdown_suffix` at `None` nothing is negotiated; `Vary: Accept` is still appended.
+
+Cases of `tests/routing.rs`: three pages of the measured site asked with `Accept: text/markdown, text/html;q=0.9` answer the body measured on PHP for their `.md`; `text/html, text/markdown;q=0.9` keeps the page; a handler that answers 302 is answered 302 with and without the header, as are a redirection of a slug, `robots.txt`, a `.md` and a path nothing answers.
 
 ## SEO data
 

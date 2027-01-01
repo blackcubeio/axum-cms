@@ -6,7 +6,7 @@ mod support;
 
 use axum::body::{Body, to_bytes};
 use axum::extract::Request;
-use axum::http::header::{CONTENT_TYPE, COOKIE, HOST, SET_COOKIE};
+use axum::http::header::{ACCEPT, CONTENT_TYPE, COOKIE, HOST, LOCATION, SET_COOKIE};
 use axum::http::{Method, StatusCode};
 use axum::response::Response;
 use axum::routing::{get, post};
@@ -114,6 +114,11 @@ async fn show_broken_default_error(CmsElement(_element): CmsElement) -> StatusCo
 /// A language switch: the language is returned with the answer.
 async fn switch_language(axum::extract::Path(language): axum::extract::Path<String>) -> (CmsLocale, StatusCode) {
     (CmsLocale(Some(language)), StatusCode::NO_CONTENT)
+}
+
+/// A page that sends its visitor somewhere else, as a handler decides it.
+async fn redirect_page() -> (StatusCode, [(axum::http::HeaderName, &'static str); 1]) {
+    (StatusCode::FOUND, [(LOCATION, "/about")])
 }
 
 async fn teapot() -> StatusCode {
@@ -233,9 +238,16 @@ async fn compare_requests(site: &MeasuredSite, configuration: &str, xeo: bool, m
 
         let response = application.clone().oneshot(asked).await.expect("an answer");
         let is_page = expected["headers"][0][1] == "application/json";
+        let mut expected_headers = expected["headers"].as_array().expect("the headers").clone();
+
+        // The measure was taken before a page was negotiated: blackcube/ssr adds the header to a page since then
+        // (`tests/Integration/MarkdownNegotiationCest.php`)
+        if is_page == true {
+            expected_headers.push(json!(["Vary", "Accept"]));
+        }
 
         assert_eq!(response.status().as_u16(), expected["status"], "{configuration} {name}");
-        assert_eq!(headers_of(&response), expected["headers"], "{configuration} {name}");
+        assert_eq!(headers_of(&response), json!(expected_headers), "{configuration} {name}");
         match (is_page, expected["body"] == "next") {
             (true, _) => {
                 let measured: Value = serde_json::from_str(expected["body"].as_str().expect("a body")).expect("a JSON");
@@ -862,6 +874,119 @@ async fn an_error_the_cms_has_no_page_for_is_answered_by_the_default_error_handl
 
     assert_eq!(alone.status(), StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(body_of(alone).await, "");
+}
+
+/// A request of the measure, with the `Accept` header of a client that reads markdown.
+fn markdown_request(url: &str) -> Request {
+    let mut asked = request(Method::GET, url);
+
+    asked
+        .headers_mut()
+        .insert(ACCEPT, "text/markdown, text/html;q=0.9".parse().expect("a header"));
+
+    asked
+}
+
+#[tokio::test]
+async fn a_page_answers_its_markdown_version_when_the_accept_header_asks_for_it() {
+    let site = MeasuredSite::write().await;
+    let (_, application) = application(&site, options(true, true));
+    let measured = &site.measured["process"]["full"];
+
+    for (page, document) in [("aboutEn", "mdAboutEn"), ("about", "mdAbout"), ("news", "mdNews")] {
+        let url = measured[page]["url"].as_str().expect("a URL");
+        let response = application
+            .clone()
+            .oneshot(markdown_request(url))
+            .await
+            .expect("an answer");
+
+        assert_eq!(response.status(), StatusCode::OK, "{page}");
+        assert_eq!(
+            headers_of(&response),
+            json!([["Content-Type", "text/markdown; charset=utf-8"], ["Vary", "Accept"]]),
+            "{page}"
+        );
+        assert_eq!(body_of(response).await, measured[document]["body"], "{page}");
+    }
+
+    let mut html_first = request(Method::GET, "http://www.site.test/about");
+
+    html_first
+        .headers_mut()
+        .insert(ACCEPT, "text/html, text/markdown;q=0.9".parse().expect("a header"));
+
+    let response = application.clone().oneshot(html_first).await.expect("an answer");
+
+    assert_eq!(
+        headers_of(&response),
+        json!([
+            ["Content-Type", "application/json"],
+            [
+                "Link",
+                "<http://www.site.test/about.md>; rel=\"alternate\"; type=\"text/markdown\""
+            ],
+            ["Vary", "Accept"]
+        ])
+    );
+    assert_eq!(json_of(response).await["element"], json!(["Content", "About"]));
+}
+
+#[tokio::test]
+async fn a_redirection_of_a_handler_is_answered_whatever_the_accept_header() {
+    let site = MeasuredSite::write().await;
+    let database = site.dcore.database();
+    let measured = &site.measured["process"]["full"];
+
+    insert_rows(
+        database,
+        "types",
+        &[json!({"id": 902, "name": "Redirected", "handler": "redirected", "dateCreate": "2026-01-01 00:00:00"})],
+    )
+    .await;
+    execute(
+        database,
+        &format!("UPDATE `{TABLE_PREFIX}contents` SET `typeId` = 902 WHERE `id` = 11"),
+    )
+    .await;
+
+    let (_, application) = application_of(&site, options(true, true), handlers().page("redirected", redirect_page));
+
+    for asks_markdown in [false, true] {
+        let asked = |url: &str| match asks_markdown {
+            true => markdown_request(url),
+            false => request(Method::GET, url),
+        };
+        let redirected = application
+            .clone()
+            .oneshot(asked("https://www.site.test/bare"))
+            .await
+            .expect("an answer");
+
+        assert_eq!(redirected.status(), StatusCode::FOUND);
+        assert_eq!(
+            headers_of(&redirected),
+            json!([
+                ["Location", "/about"],
+                [
+                    "Link",
+                    "<https://www.site.test/bare.md>; rel=\"alternate\"; type=\"text/markdown\""
+                ]
+            ])
+        );
+
+        for name in ["redirect", "robots", "mdAboutEn", "missing", "excluded"] {
+            let expected = &measured[name];
+            let response = application
+                .clone()
+                .oneshot(asked(expected["url"].as_str().expect("a URL")))
+                .await
+                .expect("an answer");
+
+            assert_eq!(response.status().as_u16(), expected["status"], "{name}");
+            assert_eq!(headers_of(&response), expected["headers"], "{name}");
+        }
+    }
 }
 
 #[tokio::test]

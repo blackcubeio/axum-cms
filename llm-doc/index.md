@@ -16,7 +16,7 @@ An application holds its handlers, its templates and its own routes only. A hand
 | Settings | `CmsSettings`, `CmsSettingsError` |
 | Constants | `LOCALE_COOKIE_NAME`, `CSRF_COOKIE_NAME`, `CSRF_PARAMETER_NAME`, `CSRF_HEADER_NAME` |
 | Function | `type_name(route)` |
-| Requires | `axum` 0.8, `blackcube-dcore` 1.0, `blackcube-ssr` 1.0, `sea-orm` 2 (MySQL), `tower-http` (`catch-panic`), `rust_icu_uloc` 5.8 |
+| Requires | `axum` 0.8, `blackcube-dcore` 1.0, `blackcube-ssr` 1.1, `sea-orm` 2 (MySQL), `tower-http` (`catch-panic`), `rust_icu_uloc` 5.8 |
 | System library | ICU (ICU4C) with its development files, found by `pkg-config`; `libclang` for `bindgen` |
 | Database | MySQL / MariaDB |
 | Counterparts | `@blackcube/nestjs-cms` (NestJS), `blackcube/ssr` (PHP, its Yii binding) |
@@ -35,6 +35,7 @@ An application holds its handlers, its templates and its own routes only. A hand
 9. A setting that is not given is read from the environment under the names of a PHP Blackcube application (`DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_TABLE_PREFIX`, `APP_TIMEZONE`, `FILESYSTEM_LOCAL_PATH`). `Cms::from_settings()` builds dcore on them, its files included.
 10. Every request but `GET`, `HEAD` and `OPTIONS` carries the CSRF token: field `_csrf` or header `X-CSRF-Token`.
 11. `Cms::register_types()` is called by the application when it starts; nothing calls it for it.
+12. The page of a Content or of a Tag answers its markdown version on its own path for `Accept: text/markdown`, unless its handler answers a redirection or fails (`request.md`).
 
 ## Parts
 
