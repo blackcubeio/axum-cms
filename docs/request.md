@@ -52,6 +52,9 @@ The language of a request is `CmsLocale`; it is `None` when no language is set a
   `llms.txt`, `llms-full.txt` and the error pages are given in this language.
 - When a content or a tag is resolved: its language, when the site handles it. It is written in the cookie `locale`
   (`HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` on https, no lifetime).
+- When the type of that element carries `noLanguage`: nothing is set, the language read before the route stays and
+  the cookie is left as it is. A language router is such an element: its handler reads the language of the request
+  and redirects to the home page of that language.
 
 The site handles the active `Language` rows. `Accept-Language` is read by ICU, as PHP reads it: see
 [installation.md](installation.md).

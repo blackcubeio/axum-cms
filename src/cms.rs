@@ -227,8 +227,13 @@ impl Cms {
             }
             Some(Route::Redirect { url, status }) => redirection(&url, status),
             Some(Route::Special(special)) => self.special_text(&special, context).await,
-            Some(Route::Page { element, handler }) => {
-                self.page(parts, body, element, handler, context, locale_cookie).await
+            Some(Route::Page {
+                element,
+                handler,
+                no_language,
+            }) => {
+                self.page(parts, body, element, handler, no_language, context, locale_cookie)
+                    .await
             }
         }
     }
@@ -269,13 +274,14 @@ impl Cms {
         body: Body,
         element: Element,
         handler: &MethodRouter,
+        no_language: bool,
         context: &mut CmsContext,
         locale_cookie: &mut Option<String>,
     ) -> Result<Response, CmsException> {
         let options = &self.content.options;
         let slug_id = element.slug_id();
 
-        if let (true, Some(language_id)) = (options.locale, element.language_id())
+        if let (true, false, Some(language_id)) = (options.locale, no_language, element.language_id())
             && is_supported(&context.scope, language_id).await? == true
         {
             context.locale = Some(language_id.to_owned());

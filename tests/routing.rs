@@ -419,6 +419,43 @@ async fn the_language_is_the_one_of_the_page_then_the_one_the_visitor_keeps() {
     assert_eq!(json_of(unread).await["locale"], Value::Null);
 }
 
+#[tokio::test]
+async fn a_page_whose_type_carries_no_language_leaves_the_language_of_the_request() {
+    let site = MeasuredSite::write().await;
+    let default_english = CmsOptions {
+        default_locale: Some("en".to_owned()),
+        ..options(true, true)
+    };
+
+    execute(
+        site.dcore.database(),
+        &format!("UPDATE `{TABLE_PREFIX}types` SET `noLanguage` = 1"),
+    )
+    .await;
+
+    let (_, application) = application(&site, default_english);
+    let french_page = application
+        .clone()
+        .oneshot(request(Method::GET, "https://www.site.test/a-propos"))
+        .await
+        .expect("an answer");
+
+    // the page is in French: without `noLanguage` it sets `fr` and writes the cookie
+    assert_eq!(cookies_of(&french_page), Vec::<String>::new());
+    assert_eq!(json_of(french_page).await["locale"], "en");
+
+    let mut asked_in_french = request(Method::GET, "https://www.site.test/about");
+
+    asked_in_french
+        .headers_mut()
+        .insert("accept-language", "fr-FR,fr;q=0.9".parse().expect("a header"));
+
+    let asked_in_french = application.clone().oneshot(asked_in_french).await.expect("an answer");
+
+    assert_eq!(cookies_of(&asked_in_french), Vec::<String>::new());
+    assert_eq!(json_of(asked_in_french).await["locale"], "fr");
+}
+
 fn application_without_language(site: &MeasuredSite, options: CmsOptions) -> (Cms, Router) {
     application(
         site,
