@@ -14,13 +14,13 @@
 |---|---|
 | `Route::Redirect { url, status }` | the status, `Location: url` as it is written, no body |
 | `Route::Special(special)` | `special.text(&scope, &uri, locale)`: 200 with the text, its `Content-Type`, its `Vary` when it has one; 404 without a body when there is no document — a response written by hand, not an error page |
-| `Route::Page { element, handler }` | the page (below) |
+| `Route::Page { element, handler, no_language }` | the page (below) |
 
 ## A page (`Cms::page()`)
 
 | Step | What |
 |---|---|
-| 1 | with `locale`, when the element has a language the site handles: it becomes the language of the request, and the cookie `locale` is written |
+| 1 | with `locale`, when `no_language` is `false` and the element has a language the site handles: it becomes the language of the request, and the cookie `locale` is written. The type of the element carries `noLanguage` → nothing is set |
 | 2 | with `xeo`, when the element has a slug: `XeoInjection::of_slug()`; with `md_alternate`, `with_markdown_alternate()`; `json_ld_transformer` is applied |
 | 3 | the handler is called with the request as it came: method, headers, body |
 | 4 | with `md_alternate`, when the element has a slug and the handler did not fail: `Link: <url>; rel="alternate"; type="text/markdown"` is appended |
@@ -56,7 +56,7 @@ Before the route is resolved, the first of:
 5. none.
 
 - The site handles the active `Language` rows (`supported_language_ids()` of ssr).
-- A resolved content or tag sets the language of the request to its own and writes the cookie — `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` on https, no lifetime; a special route, a redirect and an error page do not.
+- A resolved content or tag sets the language of the request to its own and writes the cookie — `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` on https, no lifetime; a special route, a redirect, an error page and an element whose type carries `noLanguage` do not.
 - Language switch: a handler returns `(CmsLocale(Some(language)), response)`. When the site handles the language, the cookie is written; another language is ignored.
 - `Accept-Language` is read as PHP reads it — `$accept === '' ? '' : (string) Locale::getPrimaryLanguage(Locale::acceptFromHttp($accept) ?: '')` — by the same library: `uloc_acceptLanguageFromHTTP()` on the locales of `ures_openAvailableLocales()`, then `uloc_getLanguage()`, through `rust_icu`. A header that matches no locale gives the language of the locale by default of ICU (the one of the environment of the process). As in PHP, a header longer than 157 bytes with a tag longer than 157 bytes is not read.
 - Measured: the 178 headers of `tests/support/php-accept-language.json` (PHP on ICU 78.3, locale by default `fr_FR`) give the same language with ICU 78.3. With another version of ICU the answers are the ones of that version, as in PHP.
