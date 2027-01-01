@@ -16,7 +16,7 @@
 ```toml
 [dependencies]
 axum = "0.8"
-axum-cms = "1.0"
+axum-cms = "1.1"
 blackcube-dcore = "1.0"
 blackcube-fileprovider = "1.2" # its image driver, a default feature: without it an image comes out as it was stored
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread"] }
@@ -61,7 +61,7 @@ The environment names are the ones a PHP Blackcube application reads: both appli
 
 ## Tests
 
-`cargo test`: `tests/routing.rs` (10 tests, real requests through an axum `Router` with `tower::ServiceExt::oneshot`), 5 unit tests (`src/settings.rs`, `src/options.rs`, `src/accept_language.rs`), and the examples of `README.md` and `docs/` compiled as doctests.
+`cargo test`: `tests/routing.rs` (12 tests, real requests through an axum `Router` with `tower::ServiceExt::oneshot`), 5 unit tests (`src/settings.rs`, `src/options.rs`, `src/accept_language.rs`), and the examples of `README.md` and `docs/` compiled as doctests.
 
 - They need ICU and a database: `DB_URL` (`mysql://login:password@host:port/databaseName`) in `.env` (see `.env.example`). They drop and create tables of their own, prefixed `rustCms_`; the stored files of the measure and the cache of files are in a temporary folder; the tests take a lock and run one at a time. No mock.
 - `tests/routing.rs` holds a whole application on `Cms` — handlers, error handlers, a language switch, routes of the application: an example to read.

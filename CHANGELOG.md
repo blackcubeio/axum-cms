@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.1.0] - 2027-01-01
+
+- The page of a Content or of a Tag answers its markdown version on its own path when the `Accept` header of the
+  request asks for `text/markdown` (listed, with a quality that is not zero and not below the one of `text/html`;
+  `*/*` does not ask for it). The document is the one of `<path>.md`. A redirection answered by the handler of the
+  page is returned as it is. The other answers of the page carry `Vary: Accept` (`docs/request.md`,
+  `llm-doc/request.md`).
+- Requires `blackcube-ssr` 1.1.
+
 ## [1.0.1] - 2026-12-31
 
 - README: the PHP original has Yii, Slim and Laravel bindings.

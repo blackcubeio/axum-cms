@@ -5,7 +5,7 @@
 ```toml
 [dependencies]
 axum = "0.8"
-axum-cms = "1.0"
+axum-cms = "1.1"
 blackcube-dcore = "1.0"
 blackcube-fileprovider = "1.2"
 ```

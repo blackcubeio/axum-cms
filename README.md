@@ -12,7 +12,7 @@ Documentation: [docs/](https://github.com/blackcubeio/axum-cms/blob/main/docs/in
 
 ```toml
 [dependencies]
-axum-cms = "1.0"
+axum-cms = "1.1"
 ```
 
 ICU is read through its C library (`rust_icu`): it must be installed with its development files. See

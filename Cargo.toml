@@ -1,6 +1,6 @@
 [package]
 name = "axum-cms"
-version = "1.0.1"
+version = "1.1.0"
 edition = "2024"
 rust-version = "1.99"
 description = "Blackcube CMS for axum: one mount that routes a request to the handler of its page, answers the special routes and the redirects, keeps the language of the visitor, answers an error with the error pages of the CMS, and writes and checks the CSRF token."
@@ -17,7 +17,7 @@ include = ["src/**", "tests/*.rs", "tests/support/**", "docs/**", "llm-doc/**", 
 axum = "0.8"
 base64 = "0.22"
 blackcube-dcore = "1.0"
-blackcube-ssr = "1.0"
+blackcube-ssr = "1.1"
 cookie = "0.18"
 fancy-regex = "0.22"
 form_urlencoded = "1"
