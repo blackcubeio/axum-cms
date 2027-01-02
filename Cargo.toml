@@ -16,8 +16,8 @@ include = ["src/**", "tests/*.rs", "tests/support/**", "docs/**", "llm-doc/**", 
 [dependencies]
 axum = "0.8"
 base64 = "0.22"
-blackcube-dcore = "1.0"
-blackcube-ssr = "1.1"
+blackcube-dcore = "1.1"
+blackcube-ssr = "2.0"
 cookie = "0.18"
 fancy-regex = "0.22"
 form_urlencoded = "1"

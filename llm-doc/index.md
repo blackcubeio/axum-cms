@@ -16,7 +16,7 @@ An application holds its handlers, its templates and its own routes only. A hand
 | Settings | `CmsSettings`, `CmsSettingsError` |
 | Constants | `LOCALE_COOKIE_NAME`, `CSRF_COOKIE_NAME`, `CSRF_PARAMETER_NAME`, `CSRF_HEADER_NAME` |
 | Function | `type_name(route)` |
-| Requires | `axum` 0.8, `blackcube-dcore` 1.0, `blackcube-ssr` 1.1, `sea-orm` 2 (MySQL), `tower-http` (`catch-panic`), `rust_icu_uloc` 5.8 |
+| Requires | `axum` 0.8, `blackcube-dcore` 1.1, `blackcube-ssr` 2.0, `sea-orm` 2 (MySQL), `tower-http` (`catch-panic`), `rust_icu_uloc` 5.8 |
 | System library | ICU (ICU4C) with its development files, found by `pkg-config`; `libclang` for `bindgen` |
 | Database | MySQL / MariaDB |
 | Counterparts | `@blackcube/nestjs-cms` (NestJS), `blackcube/ssr` (PHP, its Yii binding) |

@@ -11,7 +11,9 @@ All notable changes to this project will be documented in this file.
   `*/*` does not ask for it). The document is the one of `<path>.md`. A redirection answered by the handler of the
   page is returned as it is. The other answers of the page carry `Vary: Accept` (`docs/request.md`,
   `llm-doc/request.md`).
-- Requires `blackcube-ssr` 1.1.
+- A page whose type carries `noLanguage` leaves the language of the request as it is: the language of the element is
+  not set on it and the `locale` cookie is not written (`docs/request.md`, `llm-doc/request.md`).
+- Requires `blackcube-dcore` 1.1 and `blackcube-ssr` 2.0.
 
 ## [1.0.1] - 2026-12-31
 
