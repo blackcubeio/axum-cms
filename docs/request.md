@@ -7,6 +7,27 @@ With `xeo`, the routing builds the SEO data of the page and gives them to its ha
 gives the tags of the head, already escaped: a template writes them as they are. With `md_alternate`, the tags
 announce the markdown version of the page, and the answer carries `Link: <…>; rel="alternate"; type="text/markdown"`.
 
+The page of a Content or of a Tag also answers its markdown version on its own path, when the `Accept` header of the
+request asks for it:
+
+```text
+GET /about
+Accept: text/markdown
+
+200 OK
+Content-Type: text/markdown; charset=utf-8
+Vary: Accept
+```
+
+- The document is the one of `/about.md`.
+- Markdown is asked for when `text/markdown` is listed with a quality that is not zero and not below the one of
+  `text/html`. `*/*` and `text/*` do not ask for it: a browser keeps the HTML page.
+- The handler of the page answers first. When it answers a redirection (a 3xx status), the redirection is returned
+  as it is.
+- Every other answer of the page, HTML or markdown, carries `Vary: Accept`.
+
+There is no option, and `md_alternate` does not change it.
+
 ```rust
 use axum::response::Html;
 use axum_cms::{CmsElement, CmsXeo};
@@ -31,6 +52,9 @@ The language of a request is `CmsLocale`; it is `None` when no language is set a
   `llms.txt`, `llms-full.txt` and the error pages are given in this language.
 - When a content or a tag is resolved: its language, when the site handles it. It is written in the cookie `locale`
   (`HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` on https, no lifetime).
+- When the type of that element carries `noLanguage`: nothing is set, the language read before the route stays and
+  the cookie is left as it is. A language router is such an element: its handler reads the language of the request
+  and redirects to the home page of that language.
 
 The site handles the active `Language` rows. `Accept-Language` is read by ICU, as PHP reads it: see
 [installation.md](installation.md).

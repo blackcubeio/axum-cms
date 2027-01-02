@@ -339,7 +339,7 @@ dependencies = [
 
 [[package]]
 name = "axum-cms"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -449,9 +449,9 @@ dependencies = [
 
 [[package]]
 name = "blackcube-dcore"
-version = "1.0.0"
+version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "21d4cb21a5a247a824b6ee004491bf25243661d4b38de5e3ba10a284fa7c3e29"
+checksum = "87a3eeec12582035ffed98bf1c96f38a5f0edbe3b4e60e8020c94b0244fe071c"
 dependencies = [
  "async-trait",
  "blackcube-fileprovider",
@@ -504,9 +504,9 @@ checksum = "53591bf5e24070f6ffdc6b2bd375667b8f8c8ebb21c3e9708da44a664b701d4a"
 
 [[package]]
 name = "blackcube-ssr"
-version = "1.0.0"
+version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c4f34130421b08da072bcda8e480e02ae79b7b17f6dab1c6dda86984f41cfcfd"
+checksum = "671251f774860566167a92d9c35bccc3e62a7d52c52584172422a449a0513b6d"
 dependencies = [
  "blackcube-dcore",
  "fancy-regex",

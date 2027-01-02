@@ -4,7 +4,7 @@ use std::sync::Arc;
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::extract::{Request, State};
-use axum::http::header::{CONTENT_TYPE, LINK, LOCATION, SET_COOKIE, VARY};
+use axum::http::header::{ACCEPT, CONTENT_TYPE, LINK, LOCATION, SET_COOKIE, VARY};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, Version};
 use axum::middleware::{Next, from_fn_with_state};
@@ -227,8 +227,13 @@ impl Cms {
             }
             Some(Route::Redirect { url, status }) => redirection(&url, status),
             Some(Route::Special(special)) => self.special_text(&special, context).await,
-            Some(Route::Page { element, handler }) => {
-                self.page(parts, body, element, handler, context, locale_cookie).await
+            Some(Route::Page {
+                element,
+                handler,
+                no_language,
+            }) => {
+                self.page(parts, body, element, handler, no_language, context, locale_cookie)
+                    .await
             }
         }
     }
@@ -258,19 +263,25 @@ impl Cms {
 
     /// The page of an element: its language becomes the one of the request, its SEO data are built, its handler
     /// answers, and its markdown version is announced.
+    ///
+    /// The page of a Content or of a Tag answers its markdown version when the `Accept` header asks for it
+    /// (`SsrRouting::negotiated_markdown()`): its handler answers first, and a redirection it answers is what the
+    /// caller receives. Otherwise the document of `{path}.md` is answered in its place, and the answer carries
+    /// `Vary: Accept`. An error is left to its error page.
     async fn page(
         &self,
         mut parts: Parts,
         body: Body,
         element: Element,
         handler: &MethodRouter,
+        no_language: bool,
         context: &mut CmsContext,
         locale_cookie: &mut Option<String>,
     ) -> Result<Response, CmsException> {
         let options = &self.content.options;
         let slug_id = element.slug_id();
 
-        if let (true, Some(language_id)) = (options.locale, element.language_id())
+        if let (true, false, Some(language_id)) = (options.locale, no_language, element.language_id())
             && is_supported(&context.scope, language_id).await? == true
         {
             context.locale = Some(language_id.to_owned());
@@ -290,6 +301,7 @@ impl Cms {
         context.element = Some(element);
         parts.extensions.insert(context.clone());
 
+        let accept = accept_line(&parts.headers);
         let mut response = dispatch(handler, Request::from_parts(parts, body)).await;
         let markdown_url = match options.md_alternate == true && slug_id.is_some() {
             true => context.uri.markdown_url(),
@@ -298,8 +310,16 @@ impl Cms {
         let link = markdown_url
             .and_then(|url| HeaderValue::from_str(&format!("<{url}>; rel=\"alternate\"; type=\"text/markdown\"")).ok());
 
-        if let (Some(link), None) = (link, response.extensions().get::<CmsException>()) {
+        let is_failure = response.extensions().get::<CmsException>().is_some();
+
+        if let (Some(link), false) = (link, is_failure) {
             response.headers_mut().append(LINK, link);
+        }
+        if slug_id.is_some() && is_failure == false && response.status().is_redirection() == false {
+            if let Some(markdown) = self.content.routing.negotiated_markdown(&context.uri, &accept) {
+                response = self.special_text(&markdown, context).await?;
+            }
+            response.headers_mut().append(VARY, HeaderValue::from_static("Accept"));
         }
 
         Ok(response)
@@ -453,6 +473,16 @@ async fn dispatch(handler: &MethodRouter, request: Request) -> Response {
     let Ok(response) = handler.clone().oneshot(request).await;
 
     response
+}
+
+/// The `Accept` header of a request in one line, as PSR-7 gives it: its values joined by a comma.
+fn accept_line(headers: &HeaderMap) -> String {
+    headers
+        .get_all(ACCEPT)
+        .iter()
+        .map(|value| String::from_utf8_lossy(value.as_bytes()))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// A redirection written on a slug: its status, its target as it is written, no body.
